@@ -1,0 +1,178 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Temporal Dev Server 1.10.2 is the
+    # Temporal CLI development server:
+    # a single process with an embedded
+    # Temporal Service, SQLite
+    # persistence and the Temporal Web
+    # UI, for developing and testing
+    # Workflow applications on a LAN.
+    # Packaged unmodified from the
+    # Temporal project's own image
+    # temporalio/temporal:1.10.2
+    # (version-pinned for amd64 and
+    # arm64, verified from the Docker
+    # Hub API; 1.10.2 is the newest
+    # stable tag), not latest.
+    # Licence: MIT (upstream LICENSE
+    # bundled verbatim as
+    # upstream-LICENSE.txt). Temporal
+    # is a trademark of Temporal
+    # Technologies Inc.; the name is
+    # not used to endorse this package.
+    # This is a development server: the
+    # upstream documentation states it
+    # is not intended for production
+    # use and skips certain HTTP
+    # security checks to make local use
+    # simpler.
+    image: temporalio/temporal:1.10.2
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # All state lives in one SQLite
+    # file, data/temporal.db inside
+    # the app data folder on the NAS
+    # (the --db-filename flag below),
+    # so Workflow Executions survive
+    # restarts; no external database
+    # is needed. Back this folder up
+    # and keep it private: it holds
+    # every Workflow history and
+    # payload. Deleting it resets the
+    # server to an empty default
+    # Namespace.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Two ports are published because
+    # the product needs both, exactly
+    # as the upstream Docker usage
+    # forwards both: the Web UI
+    # (8233 inside the container) at
+    # <NAS>:19070 for inspecting
+    # Workflows in a browser, and the
+    # front-end gRPC Service (7233
+    # inside) at <NAS>:19170, which
+    # SDK Workers and Clients and the
+    # Temporal CLI connect to. The UI
+    # alone cannot run Workflows
+    # (Workers execute Activities over
+    # gRPC), and gRPC alone has no
+    # browser interface, so neither
+    # single port provides the main
+    # function. The internal HTTP API
+    # (7243) and metrics (9090) ports
+    # are fixed below but not
+    # published.
+    # WARNING: this development server
+    # has NO authentication and no
+    # TLS. Anyone who can reach ports
+    # 19070 or 19170 can use the Web
+    # UI, start, signal, cancel and
+    # terminate Workflows, create
+    # Namespaces and read Workflow
+    # histories and payloads, over
+    # unencrypted connections. Keep
+    # both ports on a trusted LAN
+    # only, never expose them directly
+    # to the internet or through port
+    # forwarding, and reach them from
+    # outside only through a VPN. Do
+    # not use it for production
+    # Workloads.
+    ports:
+      - "19070:8233"
+      - "19170:7233"
+    # No secret is written in this
+    # file and none is needed, because
+    # there is no authentication to
+    # configure (see the warning
+    # above).
+    # Third-party communication: none.
+    # The Web UI newsfeed fetch is
+    # disabled with
+    # --ui-disable-news-fetch below;
+    # no telemetry or update check
+    # leaves the NAS. The only
+    # network traffic is the LAN
+    # clients, Workers and browser
+    # connecting to the two published
+    # ports.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # Runs as the unprivileged user
+    # 1000:1000 from the first process,
+    # the temporal user the upstream
+    # image declares (USER temporal,
+    # uid/gid 1000 in the image
+    # definition); there is no root
+    # phase. Its only write is the
+    # SQLite file in the data folder
+    # above. No privileged mode, host
+    # networking or devices are used.
+    user: "1000:1000"
+    # The image entrypoint is the
+    # temporal CLI. start-dev binds
+    # the front-end Service and the
+    # Web UI to all container
+    # interfaces so the published
+    # ports work, persists state to
+    # the app data folder, disables
+    # the UI newsfeed fetch, and pins
+    # the unpublished HTTP API and
+    # metrics ports instead of leaving
+    # them random.
+    command:
+      - server
+      - start-dev
+      - --ip
+      - 0.0.0.0
+      - --port
+      - "7233"
+      - --ui-port
+      - "8233"
+      - --ui-disable-news-fetch
+      - --http-port
+      - "7243"
+      - --metrics-port
+      - "9090"
+      - --db-filename
+      - /data/temporal.db
+    # Real probe with the image's own
+    # busybox wget: fetch the Web UI
+    # root page on 127.0.0.1:8233
+    # inside the container and require
+    # a successful HTTP response. It
+    # fails while the server is still
+    # starting and when nothing
+    # listens.
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8233/
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Third-party API disclosure: this
+    # package makes no third-party API
+    # calls and sends no data off the
+    # NAS; the Web UI newsfeed fetch
+    # is disabled and no telemetry is
+    # sent. WARNING: the development
+    # server has no authentication on
+    # ports 19070 (Web UI) and 19170
+    # (gRPC); trusted LAN only, never
+    # expose it to the internet, and
+    # do not use it for production.
+
+x-app-meta:
+  web:
+    port: 19070
+    protocol: http
